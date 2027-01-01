@@ -1,0 +1,7 @@
+{
+  "$comment": "复制到同目录 dev.local.json（不入库、不进发版包），按需覆写本地 Windows 装配目录与成品 ZIP 输出目录。",
+  "outputs": {
+    "packageStageDir": "dist-app/v5-windows",
+    "packageOutDir": ".tmp/dist-v5-apps"
+  }
+}
