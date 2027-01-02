@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-package:
+    name: Verify & Package (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Flutter (with SDK & Pub cache)
+        id: flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+          cache-key: 'flutter-:os:-:channel:-:version:-:arch:-:hash:'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Setup Go
+        id: setup-go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '^1.24.0'
+          cache: false
+
+      - name: Configure Go build cache
+        shell: pwsh
+        run: |
+          $goCache = Join-Path $env:RUNNER_TEMP "go-build-cache"
+          New-Item -ItemType Directory -Force -Path $goCache | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "GOCACHE=$goCache"
+
+      - name: Cache Go build cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}\go-build-cache
+          key: ${{ runner.os }}-go-build-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('.dev-tools/**/*.go', '.dev-tools/go.mod') }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-${{ steps.setup-go.outputs.go-version }}-
+
+      - name: Detect Windows MSVC toolchain fingerprint
+        id: msvc
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsVer = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion).Trim()
+          $installPath = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath).Trim()
+          $msvcDir = Get-ChildItem (Join-Path $installPath "VC\Tools\MSVC") -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
+          if (-not $vsVer -or -not $msvcDir) { throw "Failed to detect Visual Studio / MSVC toolchain version" }
+          $fp = "vs$($vsVer.Split('.')[0])-msvc$msvcDir"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "fingerprint=$fp"
+          Write-Host "MSVC toolchain fingerprint: $fp"
+
+      - name: Cache Windows native build
+        uses: actions/cache@v5
+        with:
+          path: |
+            build/windows/x64
+            windows/flutter/ephemeral/*
+            !windows/flutter/ephemeral/.plugin_symlinks
+            .dart_tool/flutter_build
+          key: ${{ runner.os }}-flutter-win-build-${{ steps.flutter.outputs.VERSION }}-${{ steps.msvc.outputs.fingerprint }}-${{ hashFiles('**/pubspec.lock', 'windows/CMakeLists.txt', 'windows/runner/CMakeLists.txt', 'windows/flutter/CMakeLists.txt', 'windows/flutter/generated_plugins.cmake') }}
+
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+          install-only: true
+
+      - name: Install verified gitleaks (Windows)
+        shell: pwsh
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "gitleaks-install"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $ver = $env:GITLEAKS_VERSION
+          $archive = "gitleaks_${ver}_windows_x64.zip"
+          $base = "https://github.com/gitleaks/gitleaks/releases/download/v${ver}"
+          Invoke-WebRequest -Uri "$base/$archive" -OutFile (Join-Path $tmp $archive)
+          Invoke-WebRequest -Uri "$base/gitleaks_${ver}_checksums.txt" -OutFile (Join-Path $tmp "checksums.txt")
+          $line = Get-Content (Join-Path $tmp "checksums.txt") | Where-Object { $_ -match "\s+\*?$archive$" } | Select-Object -First 1
+          if (-not $line) { throw "Missing checksum for $archive" }
+          $expected = ($line -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $tmp $archive)).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) { throw "Checksum mismatch for $archive" }
+          Expand-Archive -Path (Join-Path $tmp $archive) -DestinationPath $tmp -Force
+          $dest = Join-Path $env:RUNNER_TEMP "gitleaks"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item -Path (Join-Path $tmp "gitleaks.exe") -Destination (Join-Path $dest "gitleaks.exe") -Force
+          Add-Content -Path $env:GITHUB_PATH -Value $dest
+          & (Join-Path $dest "gitleaks.exe") version
+
+      - name: Install verified edm (Windows)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = Join-Path $env:RUNNER_TEMP "edm"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $base = "https://github.com/eucli-projects/eucli-doc-manager/releases/latest/download"
+          $exe = Join-Path $dest "edm.exe"
+          $sums = Join-Path $dest "SHA256SUMS.txt"
+          Invoke-WebRequest -Uri "$base/edm.exe" -OutFile $exe
+          Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums
+          $match = (Get-Content $sums | Where-Object { $_ -match '\s+\*?edm\.exe$' } | Select-Object -First 1)
+          if (-not $match) { throw "Missing SHA-256 entry for edm.exe" }
+          $expected = ($match -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) { throw "SHA-256 mismatch for edm.exe: expected=$expected actual=$actual" }
+          Add-Content -Path $env:GITHUB_PATH -Value $dest
+          & $exe --version
+
+      - name: Fetch locked Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Static checks (verify-static)
+        run: go -C .dev-tools run ./cmd/run-actions --root .. verify-static
+
+      - name: Unit tests (verify-unit)
+        run: go -C .dev-tools run ./cmd/run-actions --root .. verify-unit
+
+      - name: Build & package Windows release artifact
+        run: go -C .dev-tools run ./cmd/run-actions --root .. package
+
+      - name: Real-instance verification (Windows)
+        run: go -C .dev-tools run ./cmd/run-actions --root .. verify-instances-local
+
+      - name: Upload Windows release package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: v5-reference-app-flutter-windows
+          path: .tmp/dist-v5-apps/*.zip
+          if-no-files-found: error
+          retention-days: 14

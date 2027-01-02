@@ -1,0 +1,78 @@
+{
+  "profiles": {
+    "release": {
+      "build": {
+        "command": "node",
+        "args": [
+          "scripts/build-windows.mjs",
+          "--profile",
+          "release"
+        ]
+      },
+      "stageDir": "dist-app/v5-windows",
+      "files": [
+        {
+          "from": "build/windows/x64/runner/Release/v5_reference_app_flutter.exe",
+          "to": "v5_reference_app_flutter.exe"
+        },
+        {
+          "from": "build/windows/x64/runner/Release/flutter_windows.dll",
+          "to": "flutter_windows.dll"
+        },
+        {
+          "from": "build/windows/x64/runner/Release/screen_retriever_windows_plugin.dll",
+          "to": "screen_retriever_windows_plugin.dll"
+        },
+        {
+          "from": "build/windows/x64/runner/Release/window_manager_plugin.dll",
+          "to": "window_manager_plugin.dll"
+        },
+        {
+          "from": "build/windows/x64/runner/Release/data",
+          "to": "data"
+        },
+        {
+          "from": "assets/icon.svg",
+          "to": "assets/icon.svg"
+        }
+      ]
+    },
+    "dev": {
+      "build": {
+        "command": "node",
+        "args": [
+          "scripts/build-windows.mjs",
+          "--profile",
+          "dev"
+        ]
+      },
+      "stageDir": "dist-app/v5-windows-dev",
+      "files": [
+        {
+          "from": "build/windows/x64/runner/Debug/v5_reference_app_flutter.exe",
+          "to": "v5_reference_app_flutter.exe"
+        },
+        {
+          "from": "build/windows/x64/runner/Debug/flutter_windows.dll",
+          "to": "flutter_windows.dll"
+        },
+        {
+          "from": "build/windows/x64/runner/Debug/screen_retriever_windows_plugin.dll",
+          "to": "screen_retriever_windows_plugin.dll"
+        },
+        {
+          "from": "build/windows/x64/runner/Debug/window_manager_plugin.dll",
+          "to": "window_manager_plugin.dll"
+        },
+        {
+          "from": "build/windows/x64/runner/Debug/data",
+          "to": "data"
+        },
+        {
+          "from": "assets/icon.svg",
+          "to": "assets/icon.svg"
+        }
+      ]
+    }
+  }
+}

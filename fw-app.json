@@ -1,0 +1,27 @@
+{
+  "type": "desktop-app",
+  "id": "v5-reference-app-flutter",
+  "name": "v5 Reference App Flutter",
+  "description": "FastWindow v5 跨端 Flutter 参考应用模板（Windows 扁平便携壳 + Android/iOS 原生共存）",
+  "versionSource": "release.json",
+  "package": {
+    "windowsExecutable": "v5_reference_app_flutter.exe",
+    "icon": "assets/icon.svg"
+  },
+  "commands": [
+    {
+      "id": "open-overview",
+      "title": "打开概览页"
+    },
+    {
+      "id": "open-settings",
+      "title": "打开设置页"
+    }
+  ],
+  "reservedNameExemptions": [
+    {
+      "name": "data",
+      "reason": "Flutter Windows 运行资源目录（icudtl.dat、flutter_assets 等），随程序打包，非应用数据目录"
+    }
+  ]
+}

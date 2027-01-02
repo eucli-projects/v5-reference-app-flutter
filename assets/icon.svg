@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="v5 Reference App Flutter">
+  <rect x="6" y="6" width="52" height="52" rx="14" fill="#0F4C81" />
+  <path d="M22 33L38 17H47L26.5 37.5L22 33Z" fill="#54C5F8" />
+  <path d="M29 40L38 31H47L33.5 44.5L29 40Z" fill="#29B6F6" />
+  <path d="M33.5 44.5L38 40L47 49H38L33.5 44.5Z" fill="#81D4FA" />
+</svg>
